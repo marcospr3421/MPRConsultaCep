@@ -426,15 +426,19 @@ def consultar_cep_correios(cep, token):
         CEP if found, otherwise None.
     """
     url = f"https://api.correios.com.br/cep/v2/enderecos/{cep}"
-    headers = {
-        "Authorization": f"Bearer {token}"
-    }
 
     try:
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=15)
+        if response.status_code in (401, 403):
+            # O token dos Correios vence e o processo fica semanas no ar:
+            # renova uma vez e tenta de novo antes de desistir.
+            print(f"Correios respondeu {response.status_code}; renovando o token e tentando de novo")
+            novo = refresh_correios_token()
+            if novo:
+                response = requests.get(url, headers={"Authorization": f"Bearer {novo}"}, timeout=15)
         response.raise_for_status()
         return response.json()
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.RequestException, ValueError) as e:
         print(f"Error querying CEP: {e}")
         return None
 
